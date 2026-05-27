@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Toxic Snake Chemistry</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    font-family:Arial, Helvetica, sans-serif;
+    background:#081018;
+    color:white;
+    overflow:hidden;
+}
+
+canvas{
+    display:block;
+    margin:auto;
+    background:#0b1220;
+    border:2px solid #22c55e;
+    margin-top:20px;
+}
+
+#ui{
+    position:absolute;
+    top:20px;
+    left:20px;
+    z-index:10;
+}
+
+h1{
+    color:#22c55e;
+    margin-bottom:10px;
+    text-shadow:0 0 10px #22c55e;
+}
+
+.panel{
+    background:rgba(0,0,0,0.6);
+    border:1px solid #22c55e;
+    padding:15px;
+    border-radius:15px;
+    width:320px;
+    box-shadow:0 0 15px rgba(0,255,100,0.4);
+}
+
+.info{
+    margin-top:10px;
+    line-height:1.5;
+}
+
+button{
+    margin-top:10px;
+    padding:12px;
+    width:100%;
+    border:none;
+    border-radius:10px;
+    background:#22c55e;
+    color:white;
+    font-size:16px;
+    cursor:pointer;
+}
+
+#mensaje{
+    margin-top:15px;
+    color:#facc15;
+    font-weight:bold;
+}
+
+#gameOver{
+    position:fixed;
+    width:100%;
+    height:100%;
+    top:0;
+    left:0;
+    background:rgba(0,0,0,0.85);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    z-index:20;
+    text-align:center;
+    padding:20px;
+}
+
+#gameOver h2{
+    font-size:50px;
+    color:red;
+    margin-bottom:20px;
+}
+
+#toxicInfo{
+    font-size:22px;
+    max-width:700px;
+    line-height:1.5;
+}
+
+</style>
+</head>
+<body>
+
+<div id="startScreen" style="position:fixed;top:0;left:0;width:100%;height:100%;background:#050b12;display:flex;justify-content:center;align-items:center;flex-direction:column;z-index:50;">
+
+<h1 style="font-size:70px;color:#22c55e;text-shadow:0 0 20px #22c55e;">
+TOXIC SNAKE CHEMISTRY
+</h1>
+
+<p style="margin-top:20px;font-size:22px;max-width:700px;text-align:center;">
+Simulador educativo sobre sustancias químicas peligrosas.
+</p>
+
+<button onclick="iniciarPartida()" style="width:250px;font-size:22px;padding:18px;">
+▶ INICIAR JUEGO
+</button>
+
+</div>
+
+<div id="ui">
+
+    <h1>TOXIC SNAKE CHEMISTRY</h1>
+
+    <div class="panel">
+
+        <p><strong>Puntaje:</strong> <span id="score">0</span></p>
+        <p><strong>Jugador:</strong> <input id="playerName" placeholder="Tu nombre" style="padding:5px;border-radius:5px;border:none;width:140px;"></p>
+        <p><strong>Nivel:</strong> <span id="level">1</span></p>
+        <p><strong>Velocidad:</strong> <span id="speed">120</span> ms</p>
+
+        <div class="info">
+            <p>🎯 Come elementos seguros.</p>
+            <p>☣ Evita los elementos tóxicos.</p>
+            <p>⌨ Usa WASD o flechas.</p>
+        </div>
+
+        <button onclick="reiniciarJuego()">
+            Reiniciar Juego
+        </button>
+
+        <div id="mensaje"></div>
+
+        <h3 style="margin-top:15px;color:#22c55e;">🏆 Ranking</h3>
+        <ol id="rankingList"></ol>
+
+    </div>
+
+</div>
+
+<div id="gameOver">
+    <h2>GAME OVER</h2>
+    <p id="toxicInfo"></p>
+    <button onclick="reiniciarJuego()">Jugar otra vez</button>
+</div>
+
+<canvas id="game" width="750" height="500"></canvas>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+
+
+const box = 25;
+
+const safeElements = ["O","H","N","He","Ne","Ar","Ca","Mg"];
+
+const toxicElements = [
+    {
+        symbol:"Hg",
+        name:"Mercurio",
+        info:"Metal tóxico que afecta el sistema nervioso y contamina el agua."
+    },
+    {
+        symbol:"Pb",
+        name:"Plomo",
+        info:"Elemento tóxico que puede causar daños cerebrales y físicos."
+    },
+    {
+        symbol:"As",
+        name:"Arsénico",
+        info:"Sustancia extremadamente peligrosa usada históricamente como veneno."
+    },
+    {
+        symbol:"Cl",
+        name:"Cloro",
+        info:"Gas tóxico que afecta las vías respiratorias y los pulmones."
+    },
+    {
+        symbol:"CN",
+        name:"Cianuro",
+        info:"Compuesto letal que impide el uso de oxígeno en el cuerpo."
+    },
+    {
+        symbol:"Cd",
+        name:"Cadmio",
+        info:"Metal pesado tóxico asociado a daños renales y pulmonares."
+    }
+];
+
+let snake;
+let gameInterval;
+let speed = 120;
+let level = 1;
+let direction;
+let foods;
+let poisons;
+let score;
+let gameRunning;
+let ranking = JSON.parse(localStorage.getItem("toxicRanking")) || [];
+
+function iniciarPartida(){
+
+    document.getElementById("startScreen").style.display = "none";
+
+    mostrarRanking();
+iniciarJuego();
+
+    if(gameInterval){
+        clearInterval(gameInterval);
+    }
+
+    gameInterval = setInterval(draw,speed);
+
+}
+
+function iniciarJuego(){
+
+    snake = [
+        {x: 10 * box, y: 10 * box}
+    ];
+
+    direction = "RIGHT";
+    score = 0;
+    gameRunning = true;
+
+    foods = [];
+    poisons = [];
+
+    for(let i=0;i<4;i++){
+        foods.push(generateItem(false));
+    }
+
+    for(let i=0;i<4;i++){
+        poisons.push(generateItem(true));
+    }
+
+    document.getElementById("score").innerText = score;
+    document.getElementById("level").innerText = level;
+    document.getElementById("speed").innerText = speed;
+    document.getElementById("gameOver").style.display = "none";
+    document.getElementById("mensaje").innerText = "";
+
+}
+
+function generateItem(isToxic){
+
+    const item = {
+        x: Math.floor(Math.random()*30) * box,
+        y: Math.floor(Math.random()*20) * box,
+        toxic: isToxic
+    };
+
+    if(isToxic){
+
+        const toxic = toxicElements[Math.floor(Math.random()*toxicElements.length)];
+
+        item.label = toxic.symbol;
+        item.name = toxic.name;
+        item.info = toxic.info;
+
+    }
+    else{
+
+        item.label = safeElements[Math.floor(Math.random()*safeElements.length)];
+
+    }
+
+    return item;
+
+}
+
+window.addEventListener("keydown",(event)=>{
+
+    const key = event.key;
+
+    if((key === "ArrowLeft" || key === "a") && direction !== "RIGHT"){
+        direction = "LEFT";
+    }
+
+    else if((key === "ArrowUp" || key === "w") && direction !== "DOWN"){
+        direction = "UP";
+    }
+
+    else if((key === "ArrowRight" || key === "d") && direction !== "LEFT"){
+        direction = "RIGHT";
+    }
+
+    else if((key === "ArrowDown" || key === "s") && direction !== "UP"){
+        direction = "DOWN";
+    }
+
+});
+
+function draw(){
+
+    if(!gameRunning)return;
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    
+
+    foods.forEach(food => {
+
+        ctx.fillStyle = "#3b82f6";
+        ctx.beginPath();
+        ctx.arc(food.x + 12, food.y + 12, 12, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle = "white";
+        ctx.font = "14px Arial";
+        ctx.fillText(food.label, food.x + 3, food.y + 17);
+
+    });
+
+    poisons.forEach(poison => {
+
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.arc(poison.x + 12, poison.y + 12, 12, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle = "white";
+        ctx.fillText(poison.label, poison.x + 3, poison.y + 17);
+
+    });
+
+    for(let i=0;i<snake.length;i++){
+
+        ctx.fillStyle = i === 0 ? "#22c55e" : "#16a34a";
+        ctx.fillRect(snake[i].x,snake[i].y,box,box);
+
+    }
+
+    let snakeX = snake[0].x;
+    let snakeY = snake[0].y;
+
+    if(direction === "LEFT") snakeX -= box;
+    if(direction === "RIGHT") snakeX += box;
+    if(direction === "UP") snakeY -= box;
+    if(direction === "DOWN") snakeY += box;
+
+    const newHead = {
+        x: snakeX,
+        y: snakeY
+    };
+
+    if(
+        snakeX < 0 ||
+        snakeY < 0 ||
+        snakeX >= canvas.width ||
+        snakeY >= canvas.height ||
+        collision(newHead,snake)
+    ){
+
+        gameOver();
+        return;
+
+    }
+
+    let ate = false;
+
+    foods.forEach((food,index)=>{
+
+        if(snakeX === food.x && snakeY === food.y){
+
+            foods[index] = generateItem(false);
+            score += 10;
+            actualizarNivel();
+            ate = true;
+
+            document.getElementById("mensaje").innerText = "✔ Elemento seguro recolectado";
+
+        }
+
+    });
+
+    poisons.forEach(poison => {
+
+        if(snakeX === poison.x && snakeY === poison.y){
+
+            gameOver(poison);
+
+        }
+
+    });
+
+    if(!gameRunning)return;
+
+    if(!ate){
+        snake.pop();
+    }
+
+    snake.unshift(newHead);
+
+    document.getElementById("score").innerText = score;
+
+}
+
+function collision(head,array){
+
+    for(let i=0;i<array.length;i++){
+
+        if(head.x === array[i].x && head.y === array[i].y){
+            return true;
+        }
+
+    }
+
+    return false;
+
+}
+
+function guardarRanking(){
+
+    const player = document.getElementById("playerName").value || "Jugador";
+
+    ranking.push({
+        nombre: player,
+        puntos: score
+    });
+
+    ranking.sort((a,b)=> b.puntos - a.puntos);
+
+    ranking = ranking.slice(0,10);
+
+    localStorage.setItem("toxicRanking", JSON.stringify(ranking));
+
+    mostrarRanking();
+
+}
+
+function mostrarRanking(){
+
+    const list = document.getElementById("rankingList");
+
+    list.innerHTML = "";
+
+    ranking.forEach(player=>{
+
+        const li = document.createElement("li");
+        li.innerText = `${player.nombre} - ${player.puntos} pts`;
+        list.appendChild(li);
+
+    });
+
+}
+
+function gameOver(poison = null){
+
+    gameRunning = false;
+
+    guardarRanking();
+
+    if(poison){
+
+        document.getElementById("toxicInfo").innerHTML = `
+        ☣ Elemento tóxico detectado:<br><br>
+        <strong>${poison.name} (${poison.label})</strong><br><br>
+        ${poison.info}
+        `;
+
+    }
+    else{
+
+        document.getElementById("toxicInfo").innerHTML = `
+        ⚠ La serpiente chocó contra un límite o contra sí misma.
+        `;
+
+    }
+
+    document.getElementById("gameOver").style.display = "flex";
+
+}
+
+function actualizarNivel(){
+
+    level = Math.floor(score / 50) + 1;
+
+    let newSpeed = 120 - ((level - 1) * 10);
+
+    if(newSpeed < 50){
+        newSpeed = 50;
+    }
+
+    if(newSpeed !== speed){
+
+        speed = newSpeed;
+
+        clearInterval(gameInterval);
+        gameInterval = setInterval(draw,speed);
+
+        document.getElementById("mensaje").innerText = `⚡ Nivel ${level} - Velocidad aumentada`;
+
+    }
+
+    while(poisons.length < 4 + level){
+        poisons.push(generateItem(true));
+    }
+
+    document.getElementById("level").innerText = level;
+    document.getElementById("speed").innerText = speed;
+
+}
+
+function reiniciarJuego(){
+
+    iniciarJuego();
+
+}
+
+setInterval(()=>{
+
+    if(!gameRunning)return;
+
+    poisons = [];
+
+    for(let i=0;i<4;i++){
+        poisons.push(generateItem(true));
+    }
+
+    document.getElementById("mensaje").innerText = "☣ Los elementos tóxicos cambiaron de posición";
+
+},7000);
+
+// el juego ahora inicia desde la pantalla principal
+
+// pruebas básicas de seguridad
+console.assert(typeof gameOver === "function","gameOver debe existir");
+console.assert(Array.isArray(toxicElements),"toxicElements debe ser un arreglo");
+console.assert(Array.isArray(safeElements),"safeElements debe ser un arreglo");
+
+iniciarJuego();
+
+</script>
+
+</body>
+</html>
